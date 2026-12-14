@@ -1,205 +1,159 @@
-import { useMemo, useState } from 'react'
-import { NavLink, Route, Routes } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
-  Building2,
-  CalendarDays,
-  ChevronDown,
-  CircleUserRound,
-  LayoutDashboard,
-  Menu,
-  MessageSquareText,
-  Plus,
-  Search,
-  Users,
-  X,
+  Building2, CalendarDays, ChevronDown, CircleUserRound, LayoutDashboard, LogOut,
+  Menu, MessageSquareText, Users, X, UserRound, MailPlus,
 } from 'lucide-react'
-
-const clients = [
-  { id: 1, name: 'Mariana Silva', interest: 'Apartamento', status: 'Ativo', phone: '(11) 99123-4567', initials: 'MS' },
-  { id: 2, name: 'Carlos Andrade', interest: 'Casa', status: 'Em atendimento', phone: '(11) 98840-1293', initials: 'CA' },
-  { id: 3, name: 'Fernanda Costa', interest: 'Cobertura', status: 'Novo', phone: '(11) 99742-0018', initials: 'FC' },
-]
-
-const visits = [
-  { day: 'Hoje', time: '10:30', title: 'Visita - Marina 88', client: 'Mariana Silva' },
-  { day: 'Hoje', time: '15:00', title: 'Apresentação - Vila Madalena', client: 'Carlos Andrade' },
-  { day: 'Amanhã', time: '09:30', title: 'Visita - Jardins', client: 'Fernanda Costa' },
-]
+import { apiRequest, beginLogin, finishLogin, isAuthenticated, registerBroker, signOut } from './api'
+import { Dashboard, ManagementPage, InvitationsPage } from './pages'
 
 function Logo() {
-  return (
-    <div className="logo">
-      <div className="logo-mark"><Building2 size={20} /></div>
-      <div><strong>Aux</strong>Corretor</div>
-    </div>
-  )
+  return <div className="logo"><div className="logo-mark"><Building2 size={20} /></div><div><strong>Aux</strong>Corretor</div></div>
 }
 
 function Sidebar({ open, onClose }) {
-  return (
-    <>
-      {open && <button className="sidebar-backdrop" aria-label="Fechar menu" onClick={onClose} />}
-      <aside className={`sidebar ${open ? 'sidebar-open' : ''}`}>
-        <div className="sidebar-head">
-          <Logo />
-          <button className="icon-button sidebar-close" onClick={onClose}><X size={20} /></button>
-        </div>
-        <nav>
-          <NavLink to="/" end><LayoutDashboard size={19} /> Visão geral</NavLink>
-          <NavLink to="/clientes"><Users size={19} /> Clientes</NavLink>
-          <NavLink to="/imoveis"><Building2 size={19} /> Imóveis</NavLink>
-          <NavLink to="/visitas"><CalendarDays size={19} /> Visitas</NavLink>
-          <NavLink to="/atendimentos"><MessageSquareText size={19} /> Atendimentos</NavLink>
-        </nav>
-        <div className="sidebar-user">
-          <div className="avatar">RC</div>
-          <div><strong>Rafael Costa</strong><span>Corretor</span></div>
-          <ChevronDown size={16} />
-        </div>
-      </aside>
-    </>
-  )
+  const nav = [
+    ['/', 'Visão geral', LayoutDashboard],
+    ['/clientes', 'Clientes', Users],
+    ['/atendimentos', 'Atendimentos', MessageSquareText],
+    ['/visitas', 'Visitas', CalendarDays],
+    ['/imoveis', 'Imóveis', Building2],
+    ['/corretores', 'Corretores', UserRound],
+    ['/convites', 'Convites', MailPlus],
+  ]
+  return <>
+    {open && <button className="sidebar-backdrop" aria-label="Fechar menu" onClick={onClose} />}
+    <aside className={`sidebar ${open ? 'sidebar-open' : ''}`}>
+      <div className="sidebar-head"><Logo /><button className="icon-button sidebar-close" onClick={onClose}><X size={20} /></button></div>
+      <nav>{nav.map(([to, label, Icon]) => <NavLink key={to} to={to} end={to === '/'} onClick={onClose}><Icon size={19} />{label}</NavLink>)}</nav>
+      <button className="sidebar-user" onClick={() => { signOut(); window.location.assign('/login') }}>
+        <div className="avatar"><CircleUserRound size={18} /></div>
+        <div><strong>Sessão autenticada</strong><span>Sair da conta</span></div><LogOut size={16} />
+      </button>
+    </aside>
+  </>
 }
 
 function Header({ onMenu }) {
-  return (
-    <header className="header">
-      <button className="icon-button menu-button" onClick={onMenu}><Menu size={22} /></button>
-      <div className="header-search">
-        <Search size={18} />
-        <input placeholder="Buscar clientes, imóveis ou visitas..." />
-        <kbd>⌘ K</kbd>
-      </div>
-      <button className="icon-button notification" aria-label="Notificações">
-        <CircleUserRound size={21} />
-      </button>
-    </header>
-  )
+  const location = useLocation()
+  return <header className="header">
+    <button className="icon-button menu-button" onClick={onMenu}><Menu size={22} /></button>
+    <div className="header-title">{location.pathname === '/' ? 'Painel' : location.pathname.slice(1).replace(/^./, (c) => c.toUpperCase())}</div>
+    <div className="header-api">AuxCorretor <span>•</span> conectado à API</div>
+  </header>
 }
 
-function StatCard({ label, value, detail, tone }) {
-  return (
-    <article className={`stat-card ${tone || ''}`}>
-      <span>{label}</span>
-      <strong>{value}</strong>
-      <small>{detail}</small>
-    </article>
-  )
+function AuthPage({ signup = false }) {
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [values, setValues] = useState({})
+  const navigate = useNavigate()
+  const set = (key) => (event) => setValues((current) => ({ ...current, [key]: event.target.value }))
+
+  async function login() {
+    setError('')
+    try { setLoading(true); await beginLogin() } catch (e) { setError(e.message); setLoading(false) }
+  }
+
+  async function submitRegistration(event) {
+    event.preventDefault()
+    setError('')
+    setLoading(true)
+    try {
+      await registerBroker({
+        conta: {
+          nome: values.contaNome,
+          documento: values.documento,
+          emailResponsavel: values.email,
+          telefoneResponsavel: values.telefone,
+          plano: values.plano,
+        },
+        corretor: { nome: values.nome, bio: values.bio, cpf: values.cpf, creci: values.creci },
+        credencialUsuario: {
+          nomeExibicao: values.nome,
+          email: values.email,
+          login: values.login,
+          senha: values.senha,
+        },
+      })
+      navigate('/login', { state: { message: 'Cadastro criado. Entre para acessar sua conta.' } })
+    } catch (e) { setError(e.message) } finally { setLoading(false) }
+  }
+
+  return <main className="auth-page">
+    <div className="auth-brand"><Logo /><div className="auth-art"><span>Seu dia a dia,<br />mais organizado.</span><p>Clientes, imóveis e oportunidades em um só lugar.</p></div></div>
+    <section className="auth-card">
+      <p className="eyebrow">{signup ? 'COMECE POR AQUI' : 'BEM-VINDO DE VOLTA'}</p>
+      <h1>{signup ? 'Crie sua conta' : 'Acesse sua conta'}</h1>
+      <p className="auth-subtitle">{signup ? 'Cadastre-se como corretor individual.' : 'Entre para acompanhar sua carteira e agenda.'}</p>
+      {error && <div className="error-banner">{error}</div>}
+      {!signup ? <>
+        <button className="primary-button auth-submit" onClick={login} disabled={loading}>{loading ? 'Redirecionando...' : 'Entrar com sua conta'}</button>
+        <p className="auth-note">A autenticação é protegida pelo servidor OAuth2 do AuxCorretor.</p>
+        <Link className="auth-switch" to="/cadastro">Ainda não tem uma conta? Cadastre-se</Link>
+      </> : <form className="form-grid" onSubmit={submitRegistration}>
+        <label>Nome completo<input required value={values.nome || ''} onChange={set('nome')} /></label>
+        <label>Bio profissional<input required value={values.bio || ''} onChange={set('bio')} /></label>
+        <label>CPF<input required value={values.cpf || ''} onChange={set('cpf')} /></label>
+        <label>CRECI<input required value={values.creci || ''} onChange={set('creci')} /></label>
+        <label>Nome da conta<input required value={values.contaNome || ''} onChange={set('contaNome')} /></label>
+        <label>Documento da conta<input required value={values.documento || ''} onChange={set('documento')} /></label>
+        <label>E-mail<input required type="email" value={values.email || ''} onChange={set('email')} /></label>
+        <label>Telefone<input required value={values.telefone || ''} onChange={set('telefone')} /></label>
+        <label>Login<input required value={values.login || ''} onChange={set('login')} /></label>
+        <label>Senha<input required type="password" minLength="8" value={values.senha || ''} onChange={set('senha')} /></label>
+        <label className="form-span">Plano<select required value={values.plano || ''} onChange={set('plano')}><option value="">Selecione</option>{['CORRETOR_INDIVIDUAL_BASIC', 'CORRETOR_INDIVIDUAL_PLUS', 'CORRETOR_INDIVIDUAL_PREMIUM'].map((p) => <option key={p}>{p}</option>)}</select></label>
+        <button className="primary-button auth-submit form-span" disabled={loading}>{loading ? 'Criando conta...' : 'Criar conta'}</button>
+        <Link className="auth-switch form-span" to="/login">Já tem uma conta? Entrar</Link>
+      </form>}
+    </section>
+  </main>
 }
 
-function Dashboard() {
-  return (
-    <main className="page">
-      <div className="page-heading">
-        <div>
-          <p className="eyebrow">SEGUNDA-FEIRA, 14 DE DEZEMBRO</p>
-          <h1>Bom dia, Rafael</h1>
-        </div>
-        <button className="primary-button"><Plus size={18} /> Novo atendimento</button>
-      </div>
-
-      <section className="stats-grid">
-        <StatCard label="Clientes ativos" value="48" detail="+6 este mês" tone="green" />
-        <StatCard label="Atendimentos" value="12" detail="4 aguardando retorno" tone="cream" />
-        <StatCard label="Visitas esta semana" value="8" detail="3 confirmadas" tone="blue" />
-        <StatCard label="Imóveis disponíveis" value="31" detail="7 novos anúncios" tone="sand" />
-      </section>
-
-      <section className="dashboard-grid">
-        <article className="panel agenda-panel">
-          <div className="panel-head">
-            <div><p className="eyebrow">AGENDA</p><h2>Próximas visitas</h2></div>
-            <NavLink to="/visitas">Ver agenda</NavLink>
-          </div>
-          <div className="visit-list">
-            {visits.map((visit, index) => (
-              <div className="visit-row" key={visit.title}>
-                <div className="date-box"><span>{visit.day}</span><strong>{visit.time}</strong></div>
-                <div className="timeline-dot" data-first={index === 0} />
-                <div className="visit-info"><strong>{visit.title}</strong><span>{visit.client}</span></div>
-                <button>Detalhes</button>
-              </div>
-            ))}
-          </div>
-        </article>
-
-        <article className="panel activity-panel">
-          <div className="panel-head">
-            <div><p className="eyebrow">FLUXO</p><h2>Clientes recentes</h2></div>
-          </div>
-          <div className="client-list">
-            {clients.map((client) => (
-              <div className="client-row" key={client.id}>
-                <div className="avatar">{client.initials}</div>
-                <div><strong>{client.name}</strong><span>{client.interest}</span></div>
-                <span className={`status status-${client.status.toLowerCase().replaceAll(' ', '-')}`}>{client.status}</span>
-              </div>
-            ))}
-          </div>
-        </article>
-      </section>
-    </main>
-  )
+function OAuthCallback() {
+  const [error, setError] = useState('')
+  const navigate = useNavigate()
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search)
+    const code = query.get('code')
+    if (query.get('error')) { setError(query.get('error_description') || query.get('error')); return }
+    if (!code) { setError('O servidor não retornou o código de autorização.'); return }
+    finishLogin(code, query.get('state')).then(() => navigate('/', { replace: true })).catch((e) => setError(e.message))
+  }, [navigate])
+  return <main className="auth-page callback-page"><section className="auth-card">
+    <Logo /><h1>{error ? 'Não foi possível entrar' : 'Validando seu acesso...'}</h1>
+    {error ? <><div className="error-banner">{error}</div><Link className="auth-switch" to="/login">Voltar ao login</Link></> : <p className="auth-subtitle">Aguarde enquanto confirmamos sua sessão.</p>}
+  </section></main>
 }
 
-function DataPage({ title, description, columns, rows }) {
-  const [query, setQuery] = useState('')
-  const filtered = useMemo(
-    () => rows.filter((row) => Object.values(row).join(' ').toLowerCase().includes(query.toLowerCase())),
-    [query, rows],
-  )
-
-  return (
-    <main className="page">
-      <div className="page-heading">
-        <div><p className="eyebrow">GESTÃO</p><h1>{title}</h1></div>
-        <button className="primary-button"><Plus size={18} /> Adicionar</button>
-      </div>
-      <article className="panel table-panel">
-        <div className="table-toolbar">
-          <div><h2>{title}</h2><p>{description}</p></div>
-          <label className="table-search"><Search size={17} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar..." /></label>
-        </div>
-        <div className="table-wrap">
-          <table>
-            <thead><tr>{columns.map((column) => <th key={column.key}>{column.label}</th>)}</tr></thead>
-            <tbody>
-              {filtered.map((row, index) => (
-                <tr key={row.id || index}>
-                  {columns.map((column) => <td key={column.key}>{row[column.key]}</td>)}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </article>
-    </main>
-  )
+function PrivateLayout() {
+  const [open, setOpen] = useState(false)
+  return <div className="app-shell">
+    <Sidebar open={open} onClose={() => setOpen(false)} />
+    <div className="app-content"><Header onMenu={() => setOpen(true)} />
+      <Routes>
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/clientes" element={<ManagementPage resource="clients" />} />
+        <Route path="/atendimentos" element={<ManagementPage resource="attendances" />} />
+        <Route path="/visitas" element={<ManagementPage resource="visits" />} />
+        <Route path="/imoveis" element={<ManagementPage resource="properties" />} />
+        <Route path="/corretores" element={<ManagementPage resource="brokers" />} />
+        <Route path="/convites" element={<InvitationsPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </div>
+  </div>
 }
 
-const clientColumns = [
-  { key: 'name', label: 'Cliente' },
-  { key: 'phone', label: 'Telefone' },
-  { key: 'interest', label: 'Interesse' },
-  { key: 'status', label: 'Status' },
-]
+function Protected() {
+  return isAuthenticated() ? <PrivateLayout /> : <Navigate to="/login" replace />
+}
 
 export default function App() {
-  const [sidebarOpen, setSidebarOpen] = useState(false)
-
-  return (
-    <div className="app-shell">
-      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-      <div className="app-content">
-        <Header onMenu={() => setSidebarOpen(true)} />
-        <Routes>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/clientes" element={<DataPage title="Clientes" description="Acompanhe seus contatos e interesses." columns={clientColumns} rows={clients} />} />
-          <Route path="/imoveis" element={<DataPage title="Imóveis" description="Gerencie anúncios e disponibilidade." columns={[{ key: 'name', label: 'Imóvel' }, { key: 'interest', label: 'Tipo' }, { key: 'status', label: 'Status' }]} rows={[{ name: 'Marina 88', interest: 'Apartamento', status: 'Disponível' }, { name: 'Casa Vila Madalena', interest: 'Casa', status: 'Reservado' }]} />} />
-          <Route path="/visitas" element={<DataPage title="Visitas" description="Organize visitas e compromissos." columns={[{ key: 'title', label: 'Visita' }, { key: 'client', label: 'Cliente' }, { key: 'time', label: 'Horário' }]} rows={visits} />} />
-          <Route path="/atendimentos" element={<DataPage title="Atendimentos" description="Acompanhe oportunidades em andamento." columns={[{ key: 'name', label: 'Cliente' }, { key: 'interest', label: 'Interesse' }, { key: 'status', label: 'Status' }]} rows={clients} />} />
-        </Routes>
-      </div>
-    </div>
-  )
+  return <BrowserRouter><Routes>
+    <Route path="/login" element={isAuthenticated() ? <Navigate to="/" replace /> : <AuthPage />} />
+    <Route path="/cadastro" element={<AuthPage signup />} />
+    <Route path="/oauth/callback" element={<OAuthCallback />} />
+    <Route path="/*" element={<Protected />} />
+  </Routes></BrowserRouter>
 }
