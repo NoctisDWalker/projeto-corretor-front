@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
   Building2, CalendarDays, ChevronDown, CircleUserRound, LayoutDashboard, LogOut,
   Menu, MessageSquareText, Users, X, UserRound, MailPlus,
@@ -150,10 +150,10 @@ function Protected() {
 }
 
 export default function App() {
-  return <BrowserRouter><Routes>
+  return <Routes>
     <Route path="/login" element={isAuthenticated() ? <Navigate to="/" replace /> : <AuthPage />} />
     <Route path="/cadastro" element={<AuthPage signup />} />
     <Route path="/oauth/callback" element={<OAuthCallback />} />
     <Route path="/*" element={<Protected />} />
-  </Routes></BrowserRouter>
+  </Routes>
 }
